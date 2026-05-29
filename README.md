@@ -92,7 +92,7 @@ sudo apt update && sudo apt install -y \
 ### Clone and build
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/warehouse_amr_ws.git
+git clone https://github.com/mohd-anas-ansari-666/warehouse_amr_ws.git
 cd warehouse_amr_ws
 colcon build --symlink-install
 source install/setup.bash
