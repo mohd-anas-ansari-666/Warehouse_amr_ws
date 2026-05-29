@@ -1,0 +1,81 @@
+# ─────────────────────────────────────────────
+# ROS2 / Colcon build artifacts
+# ─────────────────────────────────────────────
+build/
+install/
+log/
+
+# ─────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+eggs/
+wheels/
+*.so
+.eggs/
+
+# ─────────────────────────────────────────────
+# Gazebo
+# ─────────────────────────────────────────────
+*.bag
+*.db3
+*.mcap
+gazebo_models/
+~/.gazebo/
+
+# ─────────────────────────────────────────────
+# ROS logs and recordings
+# ─────────────────────────────────────────────
+*.ros/
+rosout.log
+*.log
+
+# ─────────────────────────────────────────────
+# RViz session files (auto-generated)
+# ─────────────────────────────────────────────
+*.rviz~
+
+# ─────────────────────────────────────────────
+# OS files
+# ─────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ─────────────────────────────────────────────
+# IDE / Editor
+# ─────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.cproject
+.pydevproject
+
+# ─────────────────────────────────────────────
+# CMake (if ever mixed in)
+# ─────────────────────────────────────────────
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# ─────────────────────────────────────────────
+# Keep map files (they are project outputs)
+# ─────────────────────────────────────────────
+!src/amr_navigation/maps/*.pgm
+!src/amr_navigation/maps/*.yaml

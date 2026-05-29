@@ -1,0 +1,418 @@
+# nav2_params.yaml
+# ─────────────────────────────────────────────────────────────────
+# Full Navigation2 parameter file for the warehouse AMR.
+# Covers: BT Navigator, Planner Server, Controller Server,
+#         Costmap servers, Map server, AMCL, Lifecycle Manager.
+# ─────────────────────────────────────────────────────────────────
+
+# ══════════════════════════════════════════════════════════════════
+# BT NAVIGATOR
+# The behaviour tree navigator is the top-level coordinator.
+# It runs a behaviour tree (XML) that orchestrates planning,
+# controlling, and recovery as a single logical mission.
+# ══════════════════════════════════════════════════════════════════
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_footprint
+
+    # How long Nav2 will try to reach a goal before giving up (seconds)
+    goal_blackboard_id: "goal"
+    goals_blackboard_id: "goals"
+
+    # Default behaviour tree XML — Nav2 ships this, it handles:
+    # navigate → compute path → follow path → recover on failure
+    # ADD THESE TWO LINES — point to Nav2's default behaviour trees
+    default_nav_to_pose_bt_xml: "/opt/ros/humble/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml"
+    default_nav_through_poses_bt_xml: "/opt/ros/humble/share/nav2_bt_navigator/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml"
+
+
+    # Plugin list for the BT navigator
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+
+
+# ══════════════════════════════════════════════════════════════════
+# PLANNER SERVER  (global path planner)
+# Computes a full path from current pose to goal pose.
+# NavFn uses Dijkstra/A* on the global costmap.
+# Only runs once per new goal — not in a real-time loop.
+# ══════════════════════════════════════════════════════════════════
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+
+    # List of planner plugins. "GridBased" is the name we assign.
+    planner_plugins: ["GridBased"]
+
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+
+      # Tolerance (metres) for how close the final path point
+      # needs to be to the exact goal pose.
+      tolerance: 0.5
+
+      # Use A* instead of Dijkstra. A* is faster for large maps.
+      use_astar: true
+
+      # Allow the planner to plan through unknown space.
+      # False = safer (won't plan into grey/unmapped areas).
+      allow_unknown: true
+
+
+# ══════════════════════════════════════════════════════════════════
+# CONTROLLER SERVER  (local trajectory controller)
+# Runs at high frequency (~20Hz) to follow the global path
+# while avoiding obstacles detected by the local costmap.
+# DWB = Dynamic Window Approach (improved version).
+# ══════════════════════════════════════════════════════════════════
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0     # Hz — how often cmd_vel is published
+
+    # Minimum distance/angle to travel before checking if stuck
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+
+    # Tolerance for declaring goal reached
+    goal_checker_plugins: ["general_goal_checker"]
+    general_goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25      # metres — how close is "arrived"
+      yaw_goal_tolerance: 0.25     # radians
+
+    # Progress checker — detects if robot is stuck
+    progress_checker_plugins: ["progress_checker"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+
+    controller_plugins: ["FollowPath"]
+
+    FollowPath:
+      plugin: "dwb_core::DWBLocalPlanner"
+
+      # ── Kinematic limits — MUST match your real robot ──
+      # These cap what velocities DWB is allowed to command.
+      min_vel_x:  0.0          # m/s — no reversing (set -0.2 if you want backup)
+      max_vel_x:  0.26         # m/s — max forward speed
+      min_vel_y:  0.0          # m/s — differential drive can't strafe
+      max_vel_y:  0.0
+      max_vel_theta:  1.0      # rad/s — max rotation speed
+      min_speed_xy:   0.0
+      max_speed_xy:   0.26
+      min_speed_theta: 0.0
+
+      # ── Acceleration limits ──
+      acc_lim_x:     2.5       # m/s² — how fast it can accelerate
+      acc_lim_y:     0.0
+      acc_lim_theta: 3.2       # rad/s²
+      decel_lim_x:  -2.5       # m/s² — braking (negative)
+      decel_lim_theta: -3.2
+
+      # ── Trajectory sampling ──
+      # DWB samples many velocity commands and scores them.
+      # More samples = better paths but more CPU.
+      vx_samples:    20        # how many forward velocities to sample
+      vy_samples:    5
+      vtheta_samples: 20
+
+      # How far ahead (seconds) to simulate each trajectory
+      sim_time: 1.7
+
+      # How fine the trajectory simulation is (metres between points)
+      linear_granularity:  0.05
+      angular_granularity: 0.025
+
+      # Transform tolerance for TF lookups
+      transform_tolerance: 0.2
+
+      # ── Trajectory scoring critics ──
+      # Each critic scores candidate trajectories.
+      # The best-scoring trajectory is executed.
+      critics: [
+        "RotateToGoal",      # rotates in place when near goal
+        "Oscillation",       # penalises back-and-forth oscillation
+        "BaseObstacle",      # avoids obstacle cells in costmap
+        "GoalAlign",         # aligns heading toward goal
+        "PathAlign",         # aligns with the global path
+        "PathDist",          # stays close to global path
+        "GoalDist"           # minimises distance to goal
+      ]
+
+      # Critic weights (higher = this critic matters more)
+      BaseObstacle.scale: 0.02
+      PathAlign.scale:    32.0
+      PathAlign.forward_point_distance: 0.1
+      GoalAlign.scale:    24.0
+      GoalAlign.forward_point_distance: 0.1
+      PathDist.scale:     32.0
+      GoalDist.scale:     24.0
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+
+# ══════════════════════════════════════════════════════════════════
+# LOCAL COSTMAP
+# A rolling 4m×4m window centred on the robot.
+# Built fresh from live /scan data every update cycle.
+# Used by the DWB controller for real-time obstacle avoidance.
+# ══════════════════════════════════════════════════════════════════
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 5.0        # Hz — how often costmap is rebuilt
+      publish_frequency: 2.0       # Hz — how often it's published to RViz2
+
+      global_frame: odom           # local costmap is in odom frame
+      robot_base_frame: base_footprint
+
+      # Rolling window: costmap is always centred on the robot
+      rolling_window: true
+      width:  4                    # metres — costmap window size
+      height: 4
+      resolution: 0.05             # metres per cell (matches map)
+
+      # Robot footprint as a circle (simpler than polygon for round-ish robot)
+      # Set this to the actual maximum radius of your robot.
+      robot_radius: 0.22           # metres (half of 0.35m wheel separation + buffer)
+
+      # ── Costmap plugins ──
+      plugins: ["obstacle_layer", "inflation_layer"]
+
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: true           # removes obstacles when LiDAR can see through them
+          marking: true            # marks obstacles when LiDAR hits them
+          data_type: "LaserScan"
+          raytrace_max_range: 3.0  # metres — how far rays clear free space
+          raytrace_min_range: 0.0
+          obstacle_max_range: 2.5  # metres — max range to mark obstacles
+          obstacle_min_range: 0.0
+
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        # Inflation radius: adds a "danger zone" around each obstacle.
+        # The robot's centre path must stay outside this radius.
+        # Set > robot_radius so the robot never clips obstacles.
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0   # how quickly cost drops with distance
+
+
+# ══════════════════════════════════════════════════════════════════
+# GLOBAL COSTMAP
+# Built once from the static saved map + live LiDAR updates.
+# Used by the global planner (NavFn) to plan the full route.
+# ══════════════════════════════════════════════════════════════════
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 1.0
+      publish_frequency: 1.0
+
+      global_frame: map            # global costmap is in map frame
+      robot_base_frame: base_footprint
+
+      robot_radius: 0.22
+
+      # Resolution matches our saved map
+      resolution: 0.05
+
+      # Track the robot as it moves (keep costmap centred on robot)
+      track_unknown_space: true
+
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        # Reads from /map topic (the saved map from Phase 5)
+        map_subscribe_transient_local: true
+        enabled: true
+        subscribe_to_updates: true
+
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: true
+          marking: true
+          data_type: "LaserScan"
+          raytrace_max_range: 3.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 2.5
+          obstacle_min_range: 0.0
+
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
+
+
+# ══════════════════════════════════════════════════════════════════
+# MAP SERVER
+# Loads the saved .pgm + .yaml map from Phase 5 and publishes
+# it on the /map topic for AMCL and the global costmap.
+# ══════════════════════════════════════════════════════════════════
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    # Path set dynamically in the launch file — do not hardcode here
+    yaml_filename: ""
+
+
+# ══════════════════════════════════════════════════════════════════
+# AMCL  (Adaptive Monte Carlo Localisation)
+# Uses a particle filter to estimate where the robot is on the
+# saved map. Particles represent possible poses; they converge
+# as the robot moves and LiDAR matches the map.
+# ══════════════════════════════════════════════════════════════════
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # ── Particle filter settings ──
+    min_particles: 500             # minimum number of particles
+    max_particles: 2000            # maximum (more = more accurate but slower)
+
+    # Particle filter algorithm (kld_sampling adapts particle count)
+    kld_err:   0.05
+    kld_z:     0.99
+
+    # ── Motion model ──
+    # These model how much uncertainty wheel odometry accumulates.
+    # Higher values = trust odometry less = more particle spread.
+    alpha1: 0.2    # rotation noise from rotation
+    alpha2: 0.2    # rotation noise from translation
+    alpha3: 0.2    # translation noise from translation
+    alpha4: 0.2    # translation noise from rotation
+    alpha5: 0.1    # (omnidirectional only)
+
+    # ── Laser model ──
+    laser_model_type: "likelihood_field"  # most accurate for 2D LiDAR
+    laser_max_range: 12.0
+    laser_min_range: -1.0          # -1 = use sensor's own min range
+    laser_likelihood_max_dist: 2.0
+    max_beams: 60                  # how many laser beams to use per update
+
+    # ── Update thresholds ──
+    # AMCL only updates when robot has moved this much.
+    # Prevents unnecessary computation when stationary.
+    update_min_d: 0.25             # metres before updating
+    update_min_a: 0.2              # radians before updating
+
+    # ── Resampling ──
+    resample_interval: 1           # update cycles between resamples
+
+    # Recovery: if robot is completely lost, scatter particles globally
+    recovery_alpha_slow: 0.001
+    recovery_alpha_fast: 0.1
+
+    # Initial pose uncertainty (used after 2D Pose Estimate in RViz2)
+    initial_pose_x: 0.0
+    initial_pose_y: 0.0
+    initial_pose_a: 0.0
+    initial_cov_xx: 0.25
+    initial_cov_yy: 0.25
+    initial_cov_aa: 0.0685         # (15°)²
+
+    # TF frames
+    global_frame_id: map
+    odom_frame_id:   odom
+    base_frame_id:   base_footprint
+    scan_topic:      scan          # no leading slash here
+
+    # Publish the map→odom correction transform
+    tf_broadcast: true
+
+
+# ══════════════════════════════════════════════════════════════════
+# RECOVERIES SERVER
+# Runs when the robot gets stuck:
+#   1. spin       — rotate 360° to re-scan environment
+#   2. backup     — reverse 0.3m to get away from obstacle
+#   3. wait       — pause and let dynamic obstacles pass
+# ══════════════════════════════════════════════════════════════════
+recoveries_server:
+  ros__parameters:
+    use_sim_time: true
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+
+    behavior_plugins: ["spin", "backup", "wait"]
+
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+
+    # Kinematic limits for recovery manoeuvres
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+
+
+# ══════════════════════════════════════════════════════════════════
+# LIFECYCLE MANAGER
+# Nav2 nodes use a managed lifecycle (configured → active → shutdown).
+# The lifecycle manager starts them in the correct order and
+# monitors their health. If one crashes, it shuts down all Nav2.
+# ══════════════════════════════════════════════════════════════════
+lifecycle_manager:
+  ros__parameters:
+    use_sim_time: true
+    autostart: true                # start Nav2 automatically on launch
+
+    # IMPORTANT: this order matters.
+    # map_server must be active before amcl tries to read /map.
+    # amcl must be active before the planner tries to localise.
+    node_names:
+      - map_server
+      - amcl
+      - controller_server
+      - recoveries_server
+      - bt_navigator
+      - planner_server
