@@ -8,13 +8,6 @@ to reach any goal set in RViz2.
 
 ---
 
-## Demo
-
-The robot navigating autonomously through the warehouse,
-avoiding shelf racks and box obstacles to reach a goal set in RViz2.
-
----
-
 ## Features
 
 - **Differential-drive AMR** with 360° 2D LiDAR
